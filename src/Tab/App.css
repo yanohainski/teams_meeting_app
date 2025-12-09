@@ -144,3 +144,62 @@ h1 {
   color: #a0aec0;
   background-color: #0f1117;
 }
+
+.meeting-controls {
+  width: min(720px, calc(100% - 4rem));
+  border-radius: 1rem;
+  border: 1px solid #3c3f4d;
+  background-color: #171a20;
+  padding: 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  row-gap: 0.75rem;
+}
+
+.meeting-details {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.meeting-details button {
+  background-color: #2563eb;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+  font-size: 0.95rem;
+  cursor: pointer;
+}
+
+.meeting-details button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.meeting-controls code.truncate {
+  display: inline-block;
+  max-width: 320px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.script-status {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.script-success {
+  color: #10b981;
+}
+
+.script-error {
+  color: #ef4444;
+}
+
+.script-running {
+  color: #fbbf24;
+}

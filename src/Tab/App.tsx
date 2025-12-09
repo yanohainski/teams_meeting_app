@@ -6,6 +6,8 @@ import "./App.css";
 const WEBSOCKET_BASE_URL = "wss://supersweetly-divisi-li.ngrok-free.dev/ws/summary";
 // Set this to a specific bot/chat identifier to bypass Teams context lookups.
 const HARDCODED_BOT_ID = "bot_N8dIxaRucvfKkeP2"; // e.g. "test-bot-id"
+// Optional HTTPS endpoint the tab can call to trigger backend automation for a meeting.
+const MEETING_SCRIPT_ENDPOINT = "https://supersweetly-divisi-li.ngrok-free.dev/api/start-summary";
 
 
 type Message = {
@@ -18,8 +20,31 @@ export default function App() {
   const [content, setContent] = React.useState("Connecting to Microsoft Teams…");
   const [connectionStatus, setConnectionStatus] = React.useState("Disconnected");
   const [activeBotId, setActiveBotId] = React.useState<string>("");
+  const [meetingUrl, setMeetingUrl] = React.useState<string>("");
+  const [scriptStatus, setScriptStatus] = React.useState<"idle" | "running" | "success" | "error">("idle");
+  const [scriptMessage, setScriptMessage] = React.useState<string>("");
   const [messages, setMessages] = React.useState<Message[]>([]);
   const wsRef = React.useRef<WebSocket | null>(null);
+
+  const loadMeetingJoinUrl = React.useCallback(async () => {
+    if (!teamsJs.meeting || typeof teamsJs.meeting.getMeetingDetailsVerbose !== "function") {
+      return;
+    }
+
+    try {
+      const details = await teamsJs.meeting.getMeetingDetailsVerbose();
+      const joinLink =
+        (details.details as { joinUrl?: string })?.joinUrl ||
+        (details.details as { meetingJoinUrl?: string })?.meetingJoinUrl ||
+        "";
+
+      if (joinLink) {
+        setMeetingUrl(joinLink);
+      }
+    } catch (error) {
+      console.warn("Unable to load meeting details for join URL", error);
+    }
+  }, []);
 
   const appendMessage = React.useCallback((body: string) => {
     setMessages((prev) => [
@@ -104,6 +129,12 @@ export default function App() {
         const hostName = context?.app?.host?.name ?? "Microsoft 365";
         setContent(`Hello from your ${hostName} tab 👋`);
 
+        if (context?.meeting?.id) {
+          loadMeetingJoinUrl();
+        } else {
+          setMeetingUrl("");
+        }
+
         const botId =
           HARDCODED_BOT_ID ||
           context?.meeting?.id ||
@@ -131,9 +162,54 @@ export default function App() {
         wsRef.current.close();
       }
     };
-  }, [connectToWebSocket]);
+  }, [connectToWebSocket, loadMeetingJoinUrl]);
 
   const statusClass = `status-pill status-${connectionStatus.toLowerCase()}`;
+
+  const startMeetingSummary = async () => {
+    if (!MEETING_SCRIPT_ENDPOINT) {
+      return;
+    }
+
+    if (!meetingUrl) {
+      setScriptStatus("error");
+      setScriptMessage("Meeting URL not available yet.");
+      return;
+    }
+
+    if (!activeBotId) {
+      setScriptStatus("error");
+      setScriptMessage("Bot id missing – connect to Teams or set HARDCODED_BOT_ID.");
+      return;
+    }
+
+    try {
+      setScriptStatus("running");
+      setScriptMessage("Notifying backend to start the summarization script…");
+
+      const response = await fetch(MEETING_SCRIPT_ENDPOINT, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          botId: activeBotId,
+          meetingUrl,
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error(`Backend returned ${response.status}`);
+      }
+
+      setScriptStatus("success");
+      setScriptMessage("Script started. Watch for summaries below.");
+    } catch (error) {
+      console.error("Unable to start meeting summary script", error);
+      setScriptStatus("error");
+      setScriptMessage("Unable to reach backend. Check the endpoint and try again.");
+    }
+  };
 
   return (
     <div className="App">
@@ -158,6 +234,29 @@ export default function App() {
           )}
         </div>
       </div>
+
+      <section className="meeting-controls">
+        <header>
+          <h2>Meeting context</h2>
+          <p>Open this tab inside a meeting to pass its join link to your backend.</p>
+        </header>
+        <div className="meeting-details">
+          <p>
+            Meeting URL:&nbsp;
+            {meetingUrl ? <code className="truncate">{meetingUrl}</code> : <span>Unavailable</span>}
+          </p>
+          <button
+            type="button"
+            onClick={startMeetingSummary}
+            disabled={!meetingUrl || scriptStatus === "running"}
+          >
+            {scriptStatus === "running" ? "Starting…" : "Start summary script"}
+          </button>
+        </div>
+        {scriptMessage && (
+          <p className={`script-status script-${scriptStatus}`}>{scriptMessage}</p>
+        )}
+      </section>
 
       <section className="messages" aria-live="polite">
         <header>
