@@ -5,7 +5,7 @@ import "./App.css";
 
 const WEBSOCKET_BASE_URL = "wss://supersweetly-divisi-li.ngrok-free.dev/ws/summary";
 // Set this to a specific bot/chat identifier to bypass Teams context lookups.
-const HARDCODED_BOT_ID = "bot_N8dIxaRucvfKkeP2"; // e.g. "test-bot-id"
+const HARDCODED_BOT_ID = "test_bot_123"; // e.g. "test-bot-id"
 // Optional HTTPS endpoint the tab can call to trigger backend automation for a meeting.
 const MEETING_SCRIPT_ENDPOINT = "https://supersweetly-divisi-li.ngrok-free.dev/api/start-summary";
 
@@ -23,7 +23,7 @@ export default function App() {
   const [meetingUrl, setMeetingUrl] = React.useState<string>("");
   const [scriptStatus, setScriptStatus] = React.useState<"idle" | "running" | "success" | "error">("idle");
   const [scriptMessage, setScriptMessage] = React.useState<string>("");
-  const [messages, setMessages] = React.useState<Message[]>([]);
+  const [latestMessage, setlatestMessage] = React.useState<Message| null>(null);
   const wsRef = React.useRef<WebSocket | null>(null);
 
   const loadMeetingJoinUrl = React.useCallback(async () => {
@@ -31,6 +31,7 @@ export default function App() {
       return;
     }
 
+    {/*Versucht, die Beitritts-URL des Meetings abzurufen und zu setzen*/}
     try {
       const details = await teamsJs.meeting.getMeetingDetailsVerbose();
       const joinLink =
@@ -47,14 +48,11 @@ export default function App() {
   }, []);
 
   const appendMessage = React.useCallback((body: string) => {
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: `${Date.now()}-${prev.length}`,
-        body,
-        time: new Date().toLocaleTimeString(),
-      },
-    ]);
+    setlatestMessage({
+      id: `${Date.now()}`,
+      body,
+      time: new Date().toLocaleTimeString(),
+    });
   }, []);
 
   const connectToWebSocket = React.useCallback(
@@ -69,18 +67,20 @@ export default function App() {
       if (wsRef.current) {
         wsRef.current.close();
       }
-
+      {/*Stellt eine WebSocket-Verbindung zum angegebenen Bot-Id-Endpunkt her*/}
       try {
         setConnectionStatus("Connecting");
         const endpoint = `${WEBSOCKET_BASE_URL}/${encodeURIComponent(botId)}/`;
         const ws = new WebSocket(endpoint);
         wsRef.current = ws;
 
+        {/*Verarbeitet die Öffnung der WebSocket-Verbindung, sobald Verbindung hergestellt ist wird setConnectionStatus auf "Connected" gesetzt*/}
         ws.onopen = () => {
           setConnectionStatus("Connected");
           appendMessage("Connected to the live stream – waiting for new text…");
         };
 
+        {/*Verarbeitet eingehende WebSocket-Nachrichten*/}
         ws.onmessage = (event) => {
           try {
             const payload = JSON.parse(event.data);
@@ -96,16 +96,18 @@ export default function App() {
           }
         };
 
+        {/*Verarbeitet WebSocket-Fehlerereignisse*/}
         ws.onerror = (error) => {
           console.error("WebSocket error:", error);
           setConnectionStatus("Error");
           appendMessage("An error occurred while listening to the WebSocket feed.");
         };
-
+        {/*Verarbeitet das Schließen der WebSocket-Verbindung*/}
         ws.onclose = () => {
           setConnectionStatus("Disconnected");
           appendMessage("WebSocket connection closed.");
         };
+        {/*Verarbeitet Fehler beim Herstellen der WebSocket-Verbindung*/}
       } catch (error) {
         console.error("Error connecting to WebSocket:", error);
         setConnectionStatus("Error");
@@ -115,9 +117,32 @@ export default function App() {
     [appendMessage]
   );
 
+  const handleCreateBot = async () => {
+
+    
+    try {
+      const response = await fetch("http://localhost:8001/api/stt/create-bot/", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          meeting_url: meetingUrl,
+          bot_name: "Summary Bot",
+        }),
+
+      });
+
+      const data = await response.json();
+      console.log("Bot created:", data.bot_id);
+      connectToWebSocket(data.bot_id);
+    } catch (error) {
+      console.error("Error creating bot:", error);
+    }
+  };
   React.useEffect(() => {
     let canceled = false;
-
+    {/*Initialisierung von Teams SDK */}
     const init = async () => {
       try {
         await teamsJs.app.initialize();
@@ -166,6 +191,7 @@ export default function App() {
 
   const statusClass = `status-pill status-${connectionStatus.toLowerCase()}`;
 
+  {/*Startet das Meeting-Zusammenfassungsskript auf dem Backend*/}
   const startMeetingSummary = async () => {
     if (!MEETING_SCRIPT_ENDPOINT) {
       return;
@@ -211,6 +237,8 @@ export default function App() {
     }
   };
 
+
+  {/*Rendern der Benutzeroberfläche der App*/}
   return (
     <div className="App">
       <h1>Live WebSocket Tab</h1>
@@ -247,7 +275,7 @@ export default function App() {
           </p>
           <button
             type="button"
-            onClick={startMeetingSummary}
+            onClick={handleCreateBot}
             disabled={!meetingUrl || scriptStatus === "running"}
           >
             {scriptStatus === "running" ? "Starting…" : "Start summary script"}
@@ -264,24 +292,21 @@ export default function App() {
           <p>New WebSocket payloads appear here in real time.</p>
         </header>
 
-        {messages.length === 0 ? (
+        {latestMessage === null ? (
           <div className="empty-state">
             <p>No messages yet. Send text through the WebSocket to see it here.</p>
           </div>
         ) : (
-          <ol>
-            {messages.map((message) => (
-              <li key={message.id} className="message-entry">
+        
+              <div className="message-entry">
                 <div className="message-entry__meta">
-                  <span>{message.time}</span>
+                  <span>{latestMessage.time}</span>
                 </div>
                 <pre>
-                  <code>{message.body}</code>
+                  <code>{latestMessage.body}</code>
                 </pre>
-              </li>
-            ))}
-          </ol>
-        )}
+              </div>
+            )}
       </section>
 
       <p>

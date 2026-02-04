@@ -26,11 +26,12 @@
     "composeExtensions": [],
     "configurableTabs": [
         {
-            "configurationUrl": "${{TAB_ENDPOINT}}/tabs/home",
+            "configurationUrl": "${{TAB_ENDPOINT}}/tabs/home?view=config",
             "canUpdateConfiguration": true,
             "scopes": [
                 "team",
                 "groupChat"
+                
             ],
             "context": [
                 "channelTab",
@@ -42,6 +43,23 @@
             ]
         }
     ],
+
+    "staticTabs": [
+    {
+      "entityId": "assistant-meeting-tab",
+      "name": "Assistant",
+      "contentUrl": "${{TAB_ENDPOINT}}/tabs/home",
+      "websiteUrl": "${{TAB_ENDPOINT}}/tabs/home",
+      "scopes": [
+        "groupChat"
+      ],
+      "context": [
+        "meetingChatTab",
+        "meetingDetailsTab"
+      ]
+    }
+  ],
+  
     "meetingExtensionDefinition": {
         "supportsAnonymousGuestUsers": true,
         "supportsStreaming": false
